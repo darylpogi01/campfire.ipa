@@ -1,0 +1,57 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Campfire tag or branch
+        default: "1.3.0"
+      configuration:
+        description: Try Debug if Release fails
+        type: choice
+        options: [Release, Debug]
+        default: Release
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/checkout@v4
+        with:
+          repository: r0adkll/Campfire
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build for device without signing
+        run: |
+          xcodebuild build \
+            -project app/ios/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration ${{ inputs.configuration }} \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/${{ inputs.configuration }}-iphoneos/*.app Payload/
+          zip -qry Campfire.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Campfire-ipa
+          path: Campfire.ipa
+          
